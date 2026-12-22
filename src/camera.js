@@ -17,19 +17,29 @@
     return p;
   }
 
+  // Is there water between the lens and the surfer?
+  function hidden(a, b) {
+    for (let j = 1; j <= 9; j++) { const p = V.mix(a, b, .05 + .8 * j / 9), pr = Wave.probe(p[0], -p[2], p[1], .02, .97, 6); if (pr.inside && pr.d > .06) return true; }
+    return false;
+  }
+
   // Views. c: {R ride, bd board frame, t, head, cover}. Each returns where the camera wants to be.
   const VIEWS = {
     chase: {
       name: 'Chase', k: 2.6, ka: 4.2, dry: .5, make(c) {
-        const { R } = c, p = c.body, tb = c.tubeB, air = R.mode === 'air' ? 1 : 0; const side = V.norm([R.f[0], 0, R.f[2]]);
-        const open = [p[0] - 5.1 + side[2] * .8, Math.max(p[1] + 1.55, 1.7) + .3 * air, p[2] - 3.0 + side[2] * .5], tube = [Math.max(p[0] - 3.5, -11.8), 1.5, -1.25];
-        return { pos: V.mix(open, tube, tb), at: V.mix([p[0] + 2.4, p[1] * .8 + .75, p[2] + .25], [p[0] + 1.6, p[1] * .7 + .75, p[2] - .35], tb), fov: mix(58, 74, tb) + 7 * smooth(12, 18, R.speed) };
+        const { R } = c, p = c.body, w = c.under, air = R.mode === 'air' ? 1 : 0, side = V.norm([R.f[0], 0, R.f[2]]);
+        // Behind the surfer is the best seat until the lip comes down between the two of you. On a hollow wave the
+        // operator steps in under it first, sideways and then back, and films out of the barrel. On a crumbling one
+        // the operator stays ahead of the foam and swings round to the side instead.
+        const back = clamp(p[0] + 1.7, .8, 5.1), wide = Math.sqrt(34.8 - back * back), in1 = smooth(0, .55, w), in2 = smooth(.35, 1, w);
+        const pos = [Math.max(p[0] - mix(back - side[2] * .8, 3.7, in2), -11.8), mix(Math.max(p[1] + 1.55, 1.7) + .3 * air, 1.55, in1), mix(p[2] - wide + side[2] * .5, -1.3, in1)];
+        return { pos, at: V.mix([p[0] + mix(.8, 2.4, smooth(.8, 5.1, back)), p[1] * .8 + .75, p[2] + .25], [p[0] + 1.6, p[1] * .7 + .75, p[2] - .35], w), fov: mix(58, 73, w) + 7 * smooth(12, 18, R.speed) };
       },
     },
     lens: { name: 'In the pocket', k: 2.2, ka: 5, dry: .28, make(c) { const p = c.body; const s = Math.sin(c.t * .33) * .6; return { pos: [p[0] + 5.6 + s, .95 + p[1] * .22, Math.min(p[2] - 1.9, -1.5)], at: [p[0] - .7, p[1] * .92 + .25, p[2] + .05], fov: 44 }; } },
     water: { name: 'Water level', k: 1.7, ka: 5, dry: .22, make(c) { const p = c.body; return { pos: [p[0] + 2.4 + Math.sin(c.t * .4), .55, p[2] - 4.2], at: [p[0] - .3, p[1] + .35, p[2]], fov: 62 }; } },
     channel: { name: 'Telephoto', k: .8, ka: 2.8, dry: .8, shake: .35, make(c) { const p = c.body; return { pos: [44, 3.1, -25], at: [p[0] * .85 - .4, mix(p[1], 1.9, .55), p[2]], fov: 12.5 }; } },
-    drone: { name: 'Drone', k: .9, ka: 2.2, dry: 2, shake: .25, make(c) { const p = c.body, a = 4.2 + .95 * Math.sin(c.t * .085 - .55); return { pos: [p[0] * .7 + Math.cos(a) * 12.5 - 1, 8.6 + Math.sin(c.t * .13) * 1.6, p[2] * .5 + Math.sin(a) * 13 - 2], at: [p[0] * .9 + .6, 1.5, p[2] * .7 - .4], fov: 46 }; } },
+    drone: { name: 'Drone', k: .9, ka: 2.2, dry: 2, shake: .25, make(c) { const p = c.body, a = 4.55 + .62 * Math.sin(c.t * .085 - .55); return { pos: [p[0] * .7 + Math.cos(a) * 12.5 - 1, 8.6 + Math.sin(c.t * .13) * 1.6, p[2] * .5 + Math.sin(a) * 13 - 2], at: [p[0] * .9 + .6, 1.5, p[2] * .7 - .4], fov: 46 }; } },
     nose: { name: 'Board mount', k: 60, ka: 60, dry: .1, fixed: true, make(c) { const { bd } = c, eye = V.add(bd.p, V.add(V.mul(bd.z, 1.02), V.add(V.mul(bd.y, .44), V.mul(bd.x, -.16)))); const at = V.mix(V.add(bd.p, V.mul(bd.y, .78)), c.head, .42); return { pos: eye, at, fov: 98, up: V.norm(V.mix(bd.y, [0, 1, 0], .72)) }; } },
     pov: { name: 'Surfer\'s eyes', k: 60, ka: 60, dry: .1, fixed: true, make(c) { const f = c.headZ, eye = V.add(c.head, V.add(V.mul(f, .17), V.mul(c.headY, .10))); return { pos: eye, at: V.mad(eye, V.norm(V.add(f, [0, -.10, 0])), 6), fov: 92, up: V.norm(V.mix(c.headY, [0, 1, 0], .55)) }; } },
     back: { name: 'Over the shoulder', k: 1.6, ka: 3, dry: 1.5, shake: .3, make(c) { const p = c.body; return { pos: [p[0] + 9.5, 9.6, 10.5], at: [p[0] - 1.2, 1.6, p[2] - 1.5], fov: 46 }; } },
@@ -38,7 +48,7 @@
   const ORDER = ['chase', 'lens', 'water', 'channel', 'drone', 'nose', 'pov', 'auto'];
 
   const Cam = {
-    VIEWS, ORDER, mode: 'chase', view: 'chase', pos: [0, 3, -10], at: [0, 1, 0], fov: 55, up: [0, 1, 0], shake: 0, tubeB: 0, since: 0, next: 0, last: '', orbit: [0, 0], drag: false, out: null, zoom: 1,
+    VIEWS, ORDER, mode: 'chase', view: 'chase', pos: [0, 3, -10], at: [0, 1, 0], fov: 55, up: [0, 1, 0], shake: 0, tubeB: 0, under: 0, lost: 0, stay: 0, since: 0, next: 0, last: '', orbit: [0, 0], drag: false, out: null, zoom: 1,
     label() { return this.mode === 'auto' ? 'Cinematic' : VIEWS[this.mode].name; },
     cycle() { this.mode = ORDER[(ORDER.indexOf(this.mode) + 1) % ORDER.length]; if (this.mode !== 'auto') this.cut(this.mode); else this.next = 0; return this.label(); },
     set(m) { this.mode = m; if (m === 'auto') this.next = 0; else this.cut(m); },
@@ -54,15 +64,24 @@
 
     update(c, dt, real) {
       this.since += real; c.t = (this.t = (this.t || 0) + real); this.tubeB = damp(this.tubeB, smooth(.6, -2.4, c.R.X) * smooth(.62, .3, c.soft) * (c.R.mode === 'ride' || c.R.mode === 'air' ? 1 : 0), 2.2, dt); c.tubeB = this.tubeB;
+      { // see the hollow section coming a second ahead, and stay under the lip until it is really over
+        const { R } = c, on = R.mode === 'ride' || R.mode === 'air' ? 1 : 0, next = R.X + clamp(R.v?.[0] || 0, -6, 6) * .45, soft = Math.min(c.soft, Wave.override?.soft ?? Wave.softAt(Wave.xCurl - 3 + Wave.peel * 1.1));
+        this.stay = Math.max(0, this.stay - real); const goal = this.stay > 0 ? this.under : on * smooth(.62, .3, soft) * smooth(5.2, 1.6, next); c.moving = Math.min(1, Math.abs(goal - this.under) * 2); c.under = this.under = damp(this.under, goal, 3, dt); }
       if (this.mode === 'auto') this.direct(c);
-      const w = VIEWS[this.view], g = w.make(c); let { pos, at } = g; if (!w.fixed && this.view !== 'empty') at = V.mix(at, c.body, .85 * smooth(1.25, .6, c.aspect)); // keep the surfer centred on a tall screen
+      const w = VIEWS[this.view]; let g = w.make(c);
+      // the lip can still land in between; then do what an editor would and cut to a seat with a view, lens dripping
+      if (this.view === 'chase' && c.R.X < 6 && (c.R.mode === 'ride' || c.R.mode === 'air')) {
+        this.lost = this.out && !this.fresh && hidden(this.out.pos, c.body) ? this.lost + real : 0;
+        if (this.lost > .1) for (const u of c.soft > .45 ? [0, 1] : [1, 0]) { const g2 = w.make({ ...c, under: u }); if (hidden(dry(g2.pos, w.dry), c.body)) continue; g = g2; c.under = this.under = u; this.fresh = true; this.lost = 0; this.stay = 1.4; S.Post.wet = Math.max(S.Post.wet, .6); break; }
+      } else this.lost = 0;
+      let { pos, at } = g; if (!w.fixed && this.view !== 'empty') at = V.mix(at, c.body, .85 * smooth(1.25, .6, c.aspect)); // keep the surfer centred on a tall screen
       if (!w.fixed) { // drag to look around, let go to return
         if (!this.drag) this.orbit = [damp(this.orbit[0], 0, 1.4, real), damp(this.orbit[1], 0, 1.4, real)];
         if (Math.abs(this.orbit[0]) + Math.abs(this.orbit[1]) > 1e-3) { const o = V.sub(pos, at), y = V.rot(o, [0, 1, 0], this.orbit[0]), r = V.norm(V.cross([0, 1, 0], y)); pos = V.add(at, V.rot(y, r, clamp(this.orbit[1], -.9, .9))); }
         pos = dry(pos, w.dry);
       }
       if (this.fresh) { this.pos = pos; this.at = at; this.fov = g.fov; this.up = g.up || [0, 1, 0]; this.fresh = false; }
-      else { this.pos = S.dampV(this.pos, pos, w.k, dt); this.at = S.dampV(this.at, at, w.ka, dt); this.fov = damp(this.fov, g.fov, 2.5, dt); this.up = V.norm(S.dampV(this.up, g.up || [0, 1, 0], w.fixed ? 9 : 3, dt)); }
+      else { this.pos = S.dampV(this.pos, pos, w.k + (this.view === 'chase' ? 3 * c.moving : 0), dt); this.at = S.dampV(this.at, at, w.ka, dt); this.fov = damp(this.fov, g.fov, 2.5, dt); this.up = V.norm(S.dampV(this.up, g.up || [0, 1, 0], w.fixed ? 9 : 3, dt)); }
       let P = w.fixed ? this.pos : dry(this.pos, w.dry * .8), A = this.at;
       // breathing hands, plus real knocks
       this.shake = this.calm ? 0 : damp(this.shake, 0, 2.6, dt); const t = this.t, h = this.calm ? 0 : (w.shake ?? 1) * (w.fixed ? .25 : 1), // reduced motion: a steady camera

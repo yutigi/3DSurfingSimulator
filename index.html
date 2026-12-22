@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Down the line</title>
+<meta name="claude:search" content="A realistic 3D surfing simulator that runs in the browser. Paddle into a tropical reef break, carve the face, stall for the barrel and launch off the lip while the ocean, sky, island, surfer and sound are generated live by JavaScript and custom WebGL2 shaders. Includes six times of day, eight cameras and a self-surfing demo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06222b">
+<style>
+  :root {
+    --sand: #f6ead6; --sand-dim: #d9ccb4; --coral: #e2401b; --coral-hi: #f2542d; --deep: #06222b; --glass: rgba(5, 30, 39, .62); --line: rgba(246, 234, 214, .22); --aqua: #7fe0d8;
+    --face: "Avenir Next", Avenir, Futura, "Century Gothic", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --pad: clamp(16px, 3.4vw, 44px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--deep); color: var(--sand); font: 16px/1.45 var(--face); -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+  [hidden] { display: none !important; }
+  #sea { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+  button, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--aqua); outline-offset: 3px; }
+
+  .btn { min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass); color: var(--sand); font-weight: 600; transition: background .15s, transform .15s; }
+  .btn:hover { background: rgba(12, 58, 72, .8); }
+  .btn:active { transform: translateY(1px); }
+  .btn.main { background: var(--coral); border-color: transparent; color: #fff; font-size: 18px; padding: 0 30px; min-height: 54px; }
+  .btn.main:hover { background: var(--coral-hi); }
+
+  /* first screen */
+  .veil { position: fixed; inset: 0; pointer-events: none; transition: opacity .5s; }
+  #menu { background: linear-gradient(90deg, rgba(3, 20, 27, .66) 0%, rgba(3, 20, 27, .38) 34%, rgba(3, 20, 27, 0) 62%); display: flex; align-items: flex-end; padding: var(--pad); padding-bottom: max(var(--pad), env(safe-area-inset-bottom)); }
+  #menu > div { pointer-events: auto; width: min(440px, 100%); max-height: 100%; overflow-y: auto; scrollbar-width: none; padding: 4px; }
+  h1 { margin: 0 0 8px; font-size: clamp(38px, 5.4vw, 66px); line-height: 1; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+  #menu p { margin: 0 0 22px; max-width: 36ch; font-size: 17px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .set { margin: 24px 0 0; padding: 0; border: 0; min-width: 0; }
+  .set legend, .lab { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--sand-dim); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips label { position: relative; }
+  .chips input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .chips span { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--glass); font-size: 15px; }
+  .chips input:checked + span { background: var(--sand); color: var(--deep); border-color: var(--sand); font-weight: 600; }
+  .chips input:focus-visible + span { outline: 3px solid var(--aqua); outline-offset: 2px; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 24px 0 0; font-size: 15px; }
+  .keys dt { margin: 0; white-space: nowrap; } .keys dd { margin: 0; color: var(--sand-dim); }
+  kbd { display: inline-block; min-width: 24px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--glass); font: inherit; font-size: 13px; text-align: center; }
+  .touch-only { display: none; }
+  .opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; align-items: center; }
+  .opts label { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  select { min-height: 44px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: #0a333f; color: var(--sand); }
+
+  /* in the water */
+  #hud { font-variant-numeric: tabular-nums; text-shadow: 0 1px 10px rgba(0, 24, 34, .55), 0 0 2px rgba(0, 24, 34, .5); }
+  #score { position: absolute; left: var(--pad); bottom: max(var(--pad), env(safe-area-inset-bottom)); }
+  #score b { display: block; font-size: clamp(44px, 6vw, 76px); line-height: .95; font-weight: 700; letter-spacing: -.03em; }
+  #score small, #speed small { font-size: 15px; font-weight: 500; }
+  #speed { position: absolute; right: var(--pad); bottom: max(var(--pad), env(safe-area-inset-bottom)); text-align: right; }
+  #speed b { display: block; font-size: clamp(30px, 3.6vw, 46px); line-height: 1; font-weight: 600; letter-spacing: -.02em; }
+  #calls { position: absolute; left: 0; right: 0; top: max(12vh, 84px); display: grid; justify-items: center; gap: 4px; text-align: center; }
+  .call { font-size: clamp(26px, 3.5vw, 46px); line-height: 1.1; font-weight: 700; letter-spacing: -.015em; animation: call 1.9s both; }
+  .call i { font-style: normal; font-weight: 500; font-size: .6em; margin-left: .45em; color: #ffd9a8; }
+  @keyframes call { 0% { opacity: 0; transform: translateY(14px) scale(.96); } 9% { opacity: 1; transform: none; } 72% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+  #tube { position: absolute; left: 50%; top: max(5vh, 26px); transform: translateX(-50%); font-size: 22px; font-weight: 600; opacity: 0; transition: opacity .3s; white-space: nowrap; }
+  #tube.on { opacity: 1; }
+  #tip { position: absolute; left: 50%; bottom: 17vh; transform: translateX(-50%); width: max-content; max-width: min(86vw, 520px); padding: 10px 18px; border-radius: 10px; background: var(--glass); font-size: 17px; text-align: center; text-shadow: none; opacity: 0; transition: opacity .35s; }
+  #tip.on { opacity: 1; }
+  #bar { position: absolute; right: var(--pad); top: max(14px, env(safe-area-inset-top)); display: flex; gap: 8px; pointer-events: auto; }
+  #bar .btn { min-height: 44px; padding: 0 14px; font-size: 15px; text-shadow: none; }
+
+  /* after the wave */
+  #result { display: flex; align-items: center; justify-content: flex-start; padding: var(--pad); background: linear-gradient(90deg, rgba(3, 20, 27, .72), rgba(3, 20, 27, .30) 46%, rgba(3, 20, 27, 0) 72%); }
+  #result > div { pointer-events: auto; width: min(430px, 100%); max-height: 100%; overflow-y: auto; scrollbar-width: none; padding: 4px; }
+  #result h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  #rScore { font-size: clamp(76px, 12vw, 128px); line-height: .92; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin: 4px 0 6px; }
+  #rLine, #rBest, #tip { text-wrap: pretty; }
+  #rLine { margin: 0 0 16px; }
+  #rList { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid var(--line); }
+  #rList li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  #rList span { color: var(--sand-dim); }
+  #rBest { margin: 0 0 20px; color: var(--sand-dim); }
+
+  /* touch controls */
+  #pads { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: none; grid-template-columns: repeat(2, 78px); gap: 10px; pointer-events: auto; }
+  #pads button { height: 64px; border-radius: 16px; border: 1px solid var(--line); background: var(--glass); font-size: 15px; font-weight: 600; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #pads button.on { background: var(--coral); }
+  #pads .wide { grid-column: span 2; }
+  #stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 2px solid var(--line); opacity: 0; transition: opacity .2s; }
+  #stick::after { content: ""; position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(246, 234, 214, .75); transform: translateX(var(--dx, 0)); }
+  #stick.on { opacity: 1; }
+
+  #load { background: var(--deep); display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; text-align: center; transition: opacity .9s; }
+  #load h1 { font-size: clamp(34px, 5vw, 54px); margin: 0; }
+  #meter { width: min(320px, 74vw); height: 4px; border-radius: 2px; background: rgba(246, 234, 214, .18); overflow: hidden; }
+  #meter i { display: block; height: 100%; width: 100%; background: var(--coral); transform-origin: 0 50%; transform: scaleX(0); transition: transform .2s; }
+  #what { margin: 0; color: var(--sand-dim); min-height: 1.5em; }
+  #load.gone { opacity: 0; pointer-events: none; }
+  #pause { display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(3, 20, 27, .58); pointer-events: auto; text-align: center; padding: 24px; }
+  #pause h2 { margin: 0; font-size: 34px; }
+
+  @media (pointer: coarse) {
+    .touch-only { display: grid; } .keys-only { display: none; } #pads { display: grid; } #speed { right: auto; left: calc(var(--pad) + 150px); text-align: left; } #tip { bottom: auto; top: 26vh; }
+  }
+  @media (max-width: 700px) {
+    #menu { background: linear-gradient(0deg, rgba(3, 20, 27, .82) 0%, rgba(3, 20, 27, .55) 52%, rgba(3, 20, 27, 0) 88%); }
+    #menu > div, #result > div { width: 100%; } #menu p { margin-bottom: 16px; } .set { margin-top: 16px; } .opts { margin-top: 14px; } .keys { margin-top: 16px; }
+    #result { align-items: flex-end; background: linear-gradient(0deg, rgba(3, 20, 27, .86), rgba(3, 20, 27, .5) 60%, rgba(3, 20, 27, 0)); }
+  }
+  @media (max-width: 700px) and (pointer: coarse) { #speed { left: var(--pad); bottom: auto; top: max(16px, env(safe-area-inset-top)); } #tube { top: 78px; } }
+  @media (max-height: 620px) { h1 { font-size: 36px; } .keys { display: none; } .set, .opts { margin-top: 12px; } #menu p { margin-bottom: 12px; } }
+  @media (prefers-reduced-motion: reduce) { .call { animation: fade 1.9s both; } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 75% { opacity: 1; } } .btn, .veil, #tip, #tube { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="sea" tabindex="-1" role="img" aria-label="The surfing view"></canvas>
+
+<div id="hud" class="veil" hidden>
+  <div id="tube"></div>
+  <div id="calls" aria-live="polite"></div>
+  <div id="score"><b id="sNum">0.0</b><small>out of 10</small></div>
+  <div id="speed"><b id="vNum">0</b><small>km/h</small></div>
+  <div id="tip"></div>
+  <div id="stick"></div>
+  <div id="pads" aria-label="Touch controls">
+    <button type="button" data-hold="pump">Pump</button><button type="button" data-hold="stall">Stall</button><button type="button" class="wide" data-hold="pop">Jump</button>
+  </div>
+  <div id="bar"><button type="button" class="btn" id="bCam">Camera</button><button type="button" class="btn" id="bMenu">Pause</button></div>
+</div>
+
+<main id="menu" class="veil" hidden>
+  <div>
+    <h1>Down the line</h1>
+    <p>One reef, one long right-hander. Drop in, stall for the barrel, then hit the lip before it hits you.</p>
+    <div class="row"><button type="button" class="btn main" id="bPlay">Paddle out</button><button type="button" class="btn" id="bWatch">Just watch</button></div>
+    <fieldset class="set"><legend>Light</legend><div class="chips" id="lights"></div></fieldset>
+    <dl class="keys keys-only">
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>steer down or up the face</dd>
+      <dt><kbd>↑</kbd></dt><dd>pump for speed</dd>
+      <dt><kbd>↓</kbd></dt><dd>stall, so the barrel catches you</dd>
+      <dt><kbd>Space</kbd></dt><dd>jump at the lip, then steer to spin</dd>
+      <dt><kbd>C</kbd> <kbd>T</kbd> <kbd>M</kbd> <kbd>P</kbd></dt><dd>camera, light, sound, pause</dd>
+    </dl>
+    <dl class="keys touch-only">
+      <dt>Drag</dt><dd>left thumb steers down or up the face</dd>
+      <dt>Pump, Stall</dt><dd>gain speed, or let the barrel catch you</dd>
+      <dt>Jump</dt><dd>at the lip, then steer to spin</dd>
+    </dl>
+    <div class="opts"><label>Detail <select id="quality"><option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label><button type="button" class="btn" id="bSound" aria-pressed="true">Sound on</button></div>
+  </div>
+</main>
+
+<section id="result" class="veil" hidden aria-live="polite">
+  <div>
+    <h2 id="rWhy"></h2>
+    <div id="rScore">0.0</div>
+    <p id="rLine"></p>
+    <ul id="rList"></ul>
+    <p id="rBest"></p>
+    <div class="row"><button type="button" class="btn main" id="bAgain">Next wave</button><button type="button" class="btn" id="bHome">Back to the beach</button></div>
+  </div>
+</section>
+
+<section id="pause" class="veil" hidden>
+  <h2>Paused</h2>
+  <div class="row" style="justify-content:center"><button type="button" class="btn main" id="bResume">Keep surfing</button><button type="button" class="btn" id="bQuit">Back to the beach</button></div>
+</section>
+
+<div id="load" class="veil">
+  <h1>Down the line</h1>
+  <div id="meter" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <p id="what">Waiting for swell</p>
+</div>
+
+<noscript><p style="position:fixed;inset:0;display:grid;place-content:center;z-index:9;background:#06222b">This simulator needs JavaScript.</p></noscript>
+
+<script src="src/math.js"></script>
+<script src="src/wave.js"></script>
+<script src="src/gl.js"></script>
+<script src="src/textures.js"></script>
+<script src="src/ocean.js"></script>
+<script src="src/sky.js"></script>
+<script src="src/water.js"></script>
+<script src="src/spray.js"></script>
+<script src="src/post.js"></script>
+<script src="src/render.js"></script>
+<script src="src/body.js"></script>
+<script src="src/surfer.js"></script>
+<script src="src/terrain.js"></script>
+<script src="src/physics.js"></script>
+<script src="src/camera.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/game.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
